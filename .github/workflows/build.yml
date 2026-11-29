@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: build-blossom-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-kernel:
@@ -99,7 +103,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-blossom-${{ matrix.variant }}-${{ github.sha }}
+          key: ccache-blossom-${{ matrix.variant }}-${{ github.run_id }}
           restore-keys: |
             ccache-blossom-${{ matrix.variant }}-
 
@@ -259,7 +263,7 @@ jobs:
           export KBUILD_BUILD_HOST="GitHubActions"
           export USE_CCACHE=1
           export CCACHE_EXEC=/usr/bin/ccache
-          ccache -M 5G
+          ccache -M 3G
 
           sed -i '/CONFIG_DEFAULT_BIC/d;/CONFIG_DEFAULT_CUBIC/d;/CONFIG_DEFAULT_RENO/d;/CONFIG_DEFAULT_TCP_CONG/d' arch/arm64/configs/blossom_defconfig
           make -j$(nproc --all) O=out ARCH=arm64 blossom_defconfig
@@ -289,8 +293,6 @@ jobs:
             -e UCLAMP_TASK \
             -e UCLAMP_TASK_GROUP \
             -e ANDROID_SIMPLE_LMK \
-            --set-val ANDROID_SIMPLE_LMK_MINFREE 96 \
-            --set-val ANDROID_SIMPLE_LMK_TIMEOUT_MSEC 250 \
             -d ANDROID_LOW_MEMORY_KILLER \
             -e LRU_GEN \
             -e LRU_GEN_ENABLED \
@@ -350,7 +352,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           [ -f out/drivers/android/simple_lmk.o ] || { echo 'ERROR: out/drivers/android/simple_lmk.o tidak terkompilasi!'; exit 1; }
           if grep -q '^CONFIG_ANDROID_SIMPLE_LMK=y' out/.config && [ -f out/drivers/android/simple_lmk.o ]; then
-            echo 'SLMK_STATUS=ACTIVE (minfree=96MB, timeout=250ms, min_adj=300)' >> "$GITHUB_ENV"
+            SLMK_MF=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_MINFREE=' out/.config | cut -d= -f2)
+            SLMK_TO=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_TIMEOUT_MSEC=' out/.config | cut -d= -f2)
+            echo "SLMK_STATUS=ACTIVE (minfree=${SLMK_MF}MB, timeout=${SLMK_TO}ms, tiered_adj=300/200/0-app)" >> "$GITHUB_ENV"
           else
             echo 'SLMK_STATUS=FAILED' >> "$GITHUB_ENV"
           fi
