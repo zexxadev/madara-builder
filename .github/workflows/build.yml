@@ -324,7 +324,7 @@ jobs:
             grep -E '^CONFIG_ANDROID_SIMPLE_LMK|^CONFIG_PSI=|^CONFIG_MEMCG=' out/.config || echo 'MISSING_SIMPLE_LMK'
             echo "--- Optional 4.19 Features ---"
             for sym in CONFIG_UCLAMP_TASK CONFIG_UCLAMP_TASK_GROUP CONFIG_LRU_GEN CONFIG_LRU_GEN_ENABLED CONFIG_ZRAM_DEDUP CONFIG_SWAP_VMA_READAHEAD; do
-              grep -E "^${sym}=" out/.config ert{}ert{} echo "# ${sym} is not supported/set"
+              grep -E "^${sym}=" out/.config || echo "# ${sym} is not supported/set"
             done
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -424,7 +424,7 @@ jobs:
           repository: zexxadev/niigo_kernel_xiaomi_blossom
           token: ${{ secrets.RELEASE_TOKEN }}
           tag_name: madaraRikudouLTS-b${{ github.run_number }}-${{ matrix.variant }}
-          name: madaraRikudouLTS Blossom (${{ matrix.variant }} #${{ github.run_number }})
+          name: "madaraRikudouLTS Blossom (${{ matrix.variant }} #${{ github.run_number }})"
           body: |
             ### Changelogs
             ${{ env.CHANGELOG }}
