@@ -14,6 +14,7 @@ jobs:
   build-kernel:
     name: Build Kernel (${{ matrix.variant }})
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -27,7 +28,7 @@ jobs:
 
       - name: Cache Proton Clang
         id: cache-clang
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: clang
           key: proton-clang-v1
@@ -44,8 +45,10 @@ jobs:
       - name: Generate Auto-Changelog
         run: |
           cd kernel
+          KERNEL_SHA=$(git rev-parse --short HEAD)
           LOGS=$(git log -n 5 --pretty=format:"• %s")
           {
+            echo "KERNEL_SHA=$KERNEL_SHA"
             echo "CHANGELOG<<EOF"
             echo "$LOGS"
             echo "EOF"
@@ -100,7 +103,7 @@ jobs:
           PYEOF
 
       - name: Cache CCache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.ccache
           key: ccache-blossom-${{ matrix.variant }}-${{ github.run_id }}
@@ -116,12 +119,14 @@ jobs:
           if [ "${{ matrix.variant }}" == "RSKSU-SusFS" ]; then
             KSU_REF="d5e9e025b8b49155f8014684d64c91742b465f65"
             curl -LSs \
-              "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh" \
+              "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/${KSU_REF}/kernel/setup.sh" \
               | bash -s "$KSU_REF"
 
-            git clone --depth=1 \
-              https://github.com/fabiannabil1/susfs-4.19-nongki.git \
-              susfs419
+            SUSFS_REF="05042f323953e33141b0d7fd3c8e461ba6b67cfa"
+            git init susfs419
+            git -C susfs419 remote add origin https://github.com/fabiannabil1/susfs-4.19-nongki.git
+            git -C susfs419 fetch --depth=1 origin "$SUSFS_REF"
+            git -C susfs419 checkout FETCH_HEAD
 
             SUSFS_PATCH="$PWD/susfs419/patches/lge-sm8250-29902cf733dc/0002-susfs-v2.3.0-4.19.patch"
             [ -f "$SUSFS_PATCH" ] || { echo "ERROR: Patch SUSFS tidak ditemukan!"; exit 1; }
@@ -310,13 +315,19 @@ jobs:
             -d LOCALVERSION_AUTO
 
           make -j$(nproc --all) O=out ARCH=arm64 olddefconfig
+          for sym in CONFIG_TCP_CONG_BBR CONFIG_DEFAULT_BBR CONFIG_NET_SCH_FQ CONFIG_DEFAULT_FQ CONFIG_IKCONFIG CONFIG_IKCONFIG_PROC CONFIG_ANDROID_SIMPLE_LMK CONFIG_CRYPTO_LZ4; do
+            grep -q "^${sym}=y" out/.config || { echo "ERROR: Opsi wajib ${sym}=y hilang setelah olddefconfig!"; exit 1; }
+          done
           {
-            echo "### Simple LMK Build Report (${{ matrix.variant }})"
+            echo "### Kernel Config & Simple LMK Report (${{ matrix.variant }})"
             echo '```'
             grep -E '^CONFIG_ANDROID_SIMPLE_LMK|^CONFIG_PSI=|^CONFIG_MEMCG=' out/.config || echo 'MISSING_SIMPLE_LMK'
+            echo "--- Optional 4.19 Features ---"
+            for sym in CONFIG_UCLAMP_TASK CONFIG_UCLAMP_TASK_GROUP CONFIG_LRU_GEN CONFIG_LRU_GEN_ENABLED CONFIG_ZRAM_DEDUP CONFIG_SWAP_VMA_READAHEAD; do
+              grep -E "^${sym}=" out/.config ert{}ert{} echo "# ${sym} is not supported/set"
+            done
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          grep -q '^CONFIG_ANDROID_SIMPLE_LMK=y' out/.config || { echo 'ERROR: CONFIG_ANDROID_SIMPLE_LMK=y terhapus oleh olddefconfig!'; exit 1; }
 
           if [ "${{ matrix.variant }}" == "RSKSU-SusFS" ]; then
             grep -q "^CONFIG_KSU=y" out/.config || exit 1
@@ -351,13 +362,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           [ -f out/drivers/android/simple_lmk.o ] || { echo 'ERROR: out/drivers/android/simple_lmk.o tidak terkompilasi!'; exit 1; }
-          if grep -q '^CONFIG_ANDROID_SIMPLE_LMK=y' out/.config && [ -f out/drivers/android/simple_lmk.o ]; then
-            SLMK_MF=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_MINFREE=' out/.config | cut -d= -f2)
-            SLMK_TO=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_TIMEOUT_MSEC=' out/.config | cut -d= -f2)
-            echo "SLMK_STATUS=ACTIVE (minfree=${SLMK_MF}MB, timeout=${SLMK_TO}ms, tiered_adj=300/200/0-app)" >> "$GITHUB_ENV"
-          else
-            echo 'SLMK_STATUS=FAILED' >> "$GITHUB_ENV"
-          fi
+          SLMK_MF=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_MINFREE=' out/.config | cut -d= -f2)
+          SLMK_TO=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_TIMEOUT_MSEC=' out/.config | cut -d= -f2)
+          echo "SLMK_STATUS=ACTIVE (minfree=${SLMK_MF}MB, timeout=${SLMK_TO}ms, tiered_adj=300/100)" >> "$GITHUB_ENV"
           ccache -s
 
       - name: Pack AnyKernel3
@@ -404,7 +411,7 @@ jobs:
           sed -i 's/^[[:space:]]*//' anykernel.sh
 
           rm -rf .git README.md
-          ZIP_NAME="madaraRikudouLTS-blossom-${{ matrix.variant }}-$(date +%Y%m%d).zip"
+          ZIP_NAME="madaraRikudouLTS-blossom-${{ matrix.variant }}-${KERNEL_SHA}-$(date +%Y%m%d).zip"
           zip -r9 "$GITHUB_WORKSPACE/$ZIP_NAME" .
           echo "ZIP_NAME=$ZIP_NAME" >> $GITHUB_ENV
 
@@ -412,7 +419,7 @@ jobs:
           echo "OK: $ZIP_NAME valid dan siap flash."
 
       - name: Publish to niigo_kernel_xiaomi_blossom
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           repository: zexxadev/niigo_kernel_xiaomi_blossom
           token: ${{ secrets.RELEASE_TOKEN }}
@@ -456,8 +463,9 @@ jobs:
           if len(clog_raw) > 700:
               clog_raw = clog_raw[:697] + "..."
           clog = html.escape(clog_raw)
+          ksha = html.escape(os.environ.get("KERNEL_SHA", "unknown"))
           caption = (
-              "<b>🛡️ [V1.5 STABLE | rikudouV1.5] • Run #${{ github.run_number }}</b>\n"
+              f"<b>🛡️ [V1.5 STABLE | rikudouV1.5 @ {ksha}] • Run #${{ github.run_number }}</b>\n"
               f"<b>madaraRikudouLTS ({variant})</b>\n"
               f"Simple LMK: <code>{slmk}</code>\n"
               f"MD5: <code>{md5_hash}</code>\n\n"
