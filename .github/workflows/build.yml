@@ -125,7 +125,7 @@ jobs:
               sys.exit(f"ERROR: __NR_syscalls={nr_total}, seharusnya {max(nums) + 1}")
           for sym, fn in [("__NR_close_range", "sys_close_range"), ("__NR_epoll_pwait2", "sys_epoll_pwait2")]:
               if re.search(rf"#define\s+{sym}\s+\d+", uapi):
-                  if not re.search(rf"__SYSCALL\(\s*{sym}\s*,\s*{fn}\s*\)", uapi):
+                  if not re.search(rf"__(?:SYSCALL|SC_COMP)\(\s*{sym}\s*,\s*{fn}", uapi):
                       sys.exit(f"ERROR: {sym} didefinisikan tetapi __SYSCALL({sym}, {fn}) hilang!")
           arm_u = open("arch/arm64/include/asm/unistd.h").read()
           u32 = open("arch/arm64/include/asm/unistd32.h").read()
