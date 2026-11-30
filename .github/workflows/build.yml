@@ -341,7 +341,7 @@ jobs:
             -d LOCALVERSION_AUTO
 
           make -j$(nproc --all) O=out ARCH=arm64 olddefconfig
-          for sym in CONFIG_TCP_CONG_BBR CONFIG_DEFAULT_BBR CONFIG_NET_SCH_FQ CONFIG_DEFAULT_FQ CONFIG_IKCONFIG CONFIG_IKCONFIG_PROC CONFIG_ANDROID_SIMPLE_LMK CONFIG_CRYPTO_LZ4; do
+          for sym in CONFIG_TCP_CONG_BBR CONFIG_DEFAULT_BBR CONFIG_NET_SCH_FQ CONFIG_DEFAULT_FQ CONFIG_IKCONFIG CONFIG_IKCONFIG_PROC CONFIG_ANDROID_SIMPLE_LMK CONFIG_CRYPTO_LZ4 CONFIG_PM_WAKELOCKS_GC CONFIG_IP_NF_TARGET_TTL; do
             grep -q "^${sym}=y" out/.config || { echo "ERROR: Opsi wajib ${sym}=y hilang setelah olddefconfig!"; exit 1; }
           done
           {
