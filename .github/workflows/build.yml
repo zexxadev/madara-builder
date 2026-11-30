@@ -388,10 +388,10 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           [ -f out/drivers/android/simple_lmk.o ] || { echo 'ERROR: out/drivers/android/simple_lmk.o tidak terkompilasi!'; exit 1; }
-          for pair in "__NR_epoll_pwait2:sys_epoll_pwait2" "__NR_close_range:sys_close_range"; do
+          for pair in "__NR_epoll_pwait2:sys_epoll_pwait2" "__NR_epoll_pwait2:compat_sys_epoll_pwait2" "__NR_close_range:sys_close_range"; do
             nr="${pair%%:*}"; fn="${pair##*:}"
             if grep -q "#define[[:space:]]\+${nr}[[:space:]]" include/uapi/asm-generic/unistd.h; then
-              grep -qw "$fn" out/System.map || { echo "ERROR: $nr aktif tetapi $fn hilang dari out/System.map!"; exit 1; }
+              grep -Eq "[[:space:]](__arm64_)?${fn}$" out/System.map || { echo "ERROR: $nr aktif tetapi $fn hilang dari out/System.map!"; exit 1; }
               echo "OK: $fn terverifikasi di out/System.map"
             fi
           done
