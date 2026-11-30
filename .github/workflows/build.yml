@@ -1,4 +1,4 @@
-name: Build madaraRikudouLTS Blossom (V2.0 EXP)
+name: Build madaraKernel-RikudouEOL Blossom (V2.0 EXP)
 
 on:
   workflow_dispatch:
@@ -40,7 +40,7 @@ jobs:
 
       - name: Clone Kernel Source (rikudou2.0-KSUN)
         run: |
-          git clone --depth=10 -b rikudou2.0-KSUN https://github.com/zexxadev/niigo_kernel_xiaomi_blossom.git kernel
+          git clone --depth=10 -b rikudou2.0-KSUN https://github.com/zexxadev/madara_r_kernel_xiaomi_blossom.git kernel
 
       - name: Generate Auto-Changelog
         run: |
@@ -337,7 +337,7 @@ jobs:
             -e KALLSYMS_ALL \
             -d DEBUG_PREEMPT \
             -d DEBUG_LIST \
-            --set-str LOCALVERSION "-madaraRikudouLTS" \
+            --set-str LOCALVERSION "-madaraKernel-RikudouEOL" \
             -d LOCALVERSION_AUTO
 
           make -j$(nproc --all) O=out ARCH=arm64 olddefconfig
@@ -369,7 +369,7 @@ jobs:
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
             KCFLAGS="-march=armv8-a+crc+crypto -mtune=cortex-a53" \
-            LOCALVERSION="-madaraRikudouLTS-exp" \
+            LOCALVERSION="-madaraKernel-RikudouEOL" \
             CC="ccache clang" \
             LD=ld.lld \
             CLANG_TRIPLE=aarch64-linux-gnu- \
@@ -402,7 +402,7 @@ jobs:
           done
           SLMK_MF=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_MINFREE=' out/.config | cut -d= -f2)
           SLMK_TO=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_TIMEOUT_MSEC=' out/.config | cut -d= -f2)
-          echo "SLMK_STATUS=ACTIVE (minfree=${SLMK_MF}MB, timeout=${SLMK_TO}ms, tiered_adj=300/100)" >> "$GITHUB_ENV"
+          echo "SLMK_STATUS=ACTIVE (minfree=${SLMK_MF}MB, timeout=${SLMK_TO}ms, tiered_adj=800/500)" >> "$GITHUB_ENV"
           ccache -s
 
       - name: Pack AnyKernel3
@@ -418,7 +418,7 @@ jobs:
 
           ### AnyKernel setup
           properties() { '
-          kernel.string=madaraRikudouLTS 4.19.325 V2.0-EXP (${{ matrix.variant }}) by @zexxadev
+          kernel.string=madaraKernel-RikudouEOL 4.19.325 V2.0-EXP (${{ matrix.variant }}) by @zexxadev
           do.devicecheck=1
           do.modules=0
           do.systemless=1
@@ -449,7 +449,7 @@ jobs:
           sed -i 's/^[[:space:]]*//' anykernel.sh
 
           rm -rf .git README.md
-          ZIP_NAME="madaraRikudouLTS-blossom-V2exp-${{ matrix.variant }}-${KERNEL_SHA}-$(date +%Y%m%d).zip"
+          ZIP_NAME="madaraKernel-RikudouEOL-blossom-V2exp-${{ matrix.variant }}-${KERNEL_SHA}-$(date +%Y%m%d).zip"
           zip -r9 "$GITHUB_WORKSPACE/$ZIP_NAME" .
           echo "ZIP_NAME=$ZIP_NAME" >> $GITHUB_ENV
 
@@ -461,8 +461,8 @@ jobs:
         with:
           repository: zexxadev/niigo_kernel_xiaomi_blossom
           token: ${{ secrets.RELEASE_TOKEN }}
-          tag_name: exp-madaraRikudouLTS-b${{ github.run_number }}-${{ matrix.variant }}
-          name: "madaraRikudouLTS Blossom V2.0-EXP (${{ matrix.variant }} #${{ github.run_number }})"
+          tag_name: exp-madaraKernel-RikudouEOL-b${{ github.run_number }}-${{ matrix.variant }}
+          name: "madaraKernel-RikudouEOL Blossom V2.0-EXP (${{ matrix.variant }} #${{ github.run_number }})"
           body: |
             ### Changelogs
             ${{ env.CHANGELOG }}
@@ -504,7 +504,7 @@ jobs:
           ksha = html.escape(os.environ.get("KERNEL_SHA", "unknown"))
           caption = (
               f"<b>🛡️ [V2.0 EXPERIMENTAL | rikudou2.0-KSUN @ {ksha}] • Run #${{ github.run_number }}</b>\n"
-              f"<b>madaraRikudouLTS ({variant})</b>\n"
+              f"<b>madaraKernel-RikudouEOL ({variant})</b>\n"
               f"Simple LMK: <code>{slmk}</code>\n"
               f"MD5: <code>{md5_hash}</code>\n\n"
               f"<b>Changelog:</b>\n{clog}"
