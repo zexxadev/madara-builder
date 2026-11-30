@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [RSKSU-SusFS]
+        variant: [RSKSU-SusFS, Vanilla]
 
     steps:
       - name: Install Dependencies
@@ -358,6 +358,11 @@ jobs:
           if [ "${{ matrix.variant }}" == "RSKSU-SusFS" ]; then
             grep -q "^CONFIG_KSU=y" out/.config || exit 1
             grep -q "^CONFIG_KSU_SUSFS=y" out/.config || exit 1
+          else
+            if grep -qE "^CONFIG_KSU(_SUSFS)?=" out/.config; then
+              echo "ERROR: Varian Vanilla tidak boleh mengandung KSU/SUSFS!"
+              exit 1
+            fi
           fi
 
           set -o pipefail
