@@ -1,4 +1,4 @@
-name: Build madaraRikudouLTS Blossom
+name: Build madaraRikudouLTS Blossom (V2.0 EXP)
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [Vanilla, RSKSU-SusFS]
+        variant: [RSKSU-SusFS]
 
     steps:
       - name: Install Dependencies
@@ -38,9 +38,9 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/kdrag0n/proton-clang.git clang
 
-      - name: Clone Kernel Source (rikudouV1.5)
+      - name: Clone Kernel Source (rikudou2.0-KSUN)
         run: |
-          git clone --depth=10 -b rikudouV1.5 https://github.com/zexxadev/niigo_kernel_xiaomi_blossom.git kernel
+          git clone --depth=10 -b rikudou2.0-KSUN https://github.com/zexxadev/niigo_kernel_xiaomi_blossom.git kernel
 
       - name: Generate Auto-Changelog
         run: |
@@ -106,9 +106,35 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.ccache
-          key: ccache-blossom-${{ matrix.variant }}-${{ github.run_id }}
+          key: ccache-blossom-${{ matrix.variant }}-${{ github.run_id }}-v2exp
           restore-keys: |
             ccache-blossom-${{ matrix.variant }}-
+
+      - name: Sanity Check Syscall Table
+        working-directory: kernel
+        run: |
+          python3 - << 'PYEOF'
+          import re, sys
+          uapi = open("include/uapi/asm-generic/unistd.h").read()
+          m_tot = re.search(r"#define\s+__NR_syscalls\s+(\d+)", uapi)
+          if not m_tot:
+              sys.exit("ERROR: __NR_syscalls tidak ditemukan di unistd.h")
+          nr_total = int(m_tot.group(1))
+          nums = [int(x) for x in re.findall(r"#define\s+__NR_(?!syscalls\b)\w+\s+(\d+)", uapi)]
+          if nr_total != max(nums) + 1:
+              sys.exit(f"ERROR: __NR_syscalls={nr_total}, seharusnya {max(nums) + 1}")
+          for sym, fn in [("__NR_close_range", "sys_close_range"), ("__NR_epoll_pwait2", "sys_epoll_pwait2")]:
+              if re.search(rf"#define\s+{sym}\s+\d+", uapi):
+                  if not re.search(rf"__SYSCALL\(\s*{sym}\s*,\s*{fn}\s*\)", uapi):
+                      sys.exit(f"ERROR: {sym} didefinisikan tetapi __SYSCALL({sym}, {fn}) hilang!")
+          arm_u = open("arch/arm64/include/asm/unistd.h").read()
+          u32 = open("arch/arm64/include/asm/unistd32.h").read()
+          m_comp = re.search(r"#define\s+__NR_compat_syscalls\s+(\d+)", arm_u)
+          comp_nums = [int(x) for x in re.findall(r"#define\s+__NR_\w+\s+(\d+)", u32)]
+          if m_comp and comp_nums and int(m_comp.group(1)) <= max(comp_nums):
+              sys.exit(f"ERROR: __NR_compat_syscalls={m_comp.group(1)} <= max unistd32 ({max(comp_nums)})")
+          print(f"OK: Syscall table valid (__NR_syscalls={nr_total}, compat_max={max(comp_nums)})")
+          PYEOF
 
       - name: Setup Variant (${{ matrix.variant }})
         working-directory: kernel
@@ -338,7 +364,7 @@ jobs:
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
             KCFLAGS="-march=armv8-a+crc+crypto -mtune=cortex-a53" \
-            LOCALVERSION="" \
+            LOCALVERSION="-madaraRikudouLTS-exp" \
             CC="ccache clang" \
             LD=ld.lld \
             CLANG_TRIPLE=aarch64-linux-gnu- \
@@ -362,6 +388,13 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           [ -f out/drivers/android/simple_lmk.o ] || { echo 'ERROR: out/drivers/android/simple_lmk.o tidak terkompilasi!'; exit 1; }
+          for pair in "__NR_epoll_pwait2:sys_epoll_pwait2" "__NR_close_range:sys_close_range"; do
+            nr="${pair%%:*}"; fn="${pair##*:}"
+            if grep -q "#define[[:space:]]\+${nr}[[:space:]]" include/uapi/asm-generic/unistd.h; then
+              grep -qw "$fn" out/System.map || { echo "ERROR: $nr aktif tetapi $fn hilang dari out/System.map!"; exit 1; }
+              echo "OK: $fn terverifikasi di out/System.map"
+            fi
+          done
           SLMK_MF=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_MINFREE=' out/.config | cut -d= -f2)
           SLMK_TO=$(grep '^CONFIG_ANDROID_SIMPLE_LMK_TIMEOUT_MSEC=' out/.config | cut -d= -f2)
           echo "SLMK_STATUS=ACTIVE (minfree=${SLMK_MF}MB, timeout=${SLMK_TO}ms, tiered_adj=300/100)" >> "$GITHUB_ENV"
@@ -380,7 +413,7 @@ jobs:
 
           ### AnyKernel setup
           properties() { '
-          kernel.string=madaraRikudouLTS 4.19.325 (${{ matrix.variant }}) by @zexxadev
+          kernel.string=madaraRikudouLTS 4.19.325 V2.0-EXP (${{ matrix.variant }}) by @zexxadev
           do.devicecheck=1
           do.modules=0
           do.systemless=1
@@ -411,7 +444,7 @@ jobs:
           sed -i 's/^[[:space:]]*//' anykernel.sh
 
           rm -rf .git README.md
-          ZIP_NAME="madaraRikudouLTS-blossom-${{ matrix.variant }}-${KERNEL_SHA}-$(date +%Y%m%d).zip"
+          ZIP_NAME="madaraRikudouLTS-blossom-V2exp-${{ matrix.variant }}-${KERNEL_SHA}-$(date +%Y%m%d).zip"
           zip -r9 "$GITHUB_WORKSPACE/$ZIP_NAME" .
           echo "ZIP_NAME=$ZIP_NAME" >> $GITHUB_ENV
 
@@ -423,8 +456,8 @@ jobs:
         with:
           repository: zexxadev/niigo_kernel_xiaomi_blossom
           token: ${{ secrets.RELEASE_TOKEN }}
-          tag_name: madaraRikudouLTS-b${{ github.run_number }}-${{ matrix.variant }}
-          name: "madaraRikudouLTS Blossom (${{ matrix.variant }} #${{ github.run_number }})"
+          tag_name: exp-madaraRikudouLTS-b${{ github.run_number }}-${{ matrix.variant }}
+          name: "madaraRikudouLTS Blossom V2.0-EXP (${{ matrix.variant }} #${{ github.run_number }})"
           body: |
             ### Changelogs
             ${{ env.CHANGELOG }}
@@ -465,7 +498,7 @@ jobs:
           clog = html.escape(clog_raw)
           ksha = html.escape(os.environ.get("KERNEL_SHA", "unknown"))
           caption = (
-              f"<b>🛡️ [V1.5 STABLE | rikudouV1.5 @ {ksha}] • Run #${{ github.run_number }}</b>\n"
+              f"<b>🛡️ [V2.0 EXPERIMENTAL | rikudou2.0-KSUN @ {ksha}] • Run #${{ github.run_number }}</b>\n"
               f"<b>madaraRikudouLTS ({variant})</b>\n"
               f"Simple LMK: <code>{slmk}</code>\n"
               f"MD5: <code>{md5_hash}</code>\n\n"
