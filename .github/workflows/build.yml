@@ -368,6 +368,7 @@ jobs:
           fi
 
           set -o pipefail
+          export CCACHE_EXTRAFILES="$PWD/out/.config"
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
             KCFLAGS="-march=armv8-a+crc+crypto -mtune=cortex-a53" \
