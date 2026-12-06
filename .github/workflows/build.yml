@@ -1,4 +1,4 @@
-name: Build madaraKernel-RikudouEOL Blossom (V2.0 EXP)
+name: Build madaraKernel-RikudouEOL Blossom (V2.0-EOL)
 
 on:
   workflow_dispatch:
@@ -337,10 +337,12 @@ jobs:
             -e KALLSYMS_ALL \
             -d DEBUG_PREEMPT \
             -d DEBUG_LIST \
+            --set-val LOG_BUF_SHIFT 18 \
             --set-str LOCALVERSION "-madaraKernel-RikudouEOL" \
             -d LOCALVERSION_AUTO
 
           make -j$(nproc --all) O=out ARCH=arm64 olddefconfig
+          grep -q "^CONFIG_LOG_BUF_SHIFT=18" out/.config || { echo "ERROR: CONFIG_LOG_BUF_SHIFT bukan 18!"; exit 1; }
           for sym in CONFIG_TCP_CONG_BBR CONFIG_DEFAULT_BBR CONFIG_NET_SCH_FQ CONFIG_DEFAULT_FQ CONFIG_IKCONFIG CONFIG_IKCONFIG_PROC CONFIG_ANDROID_SIMPLE_LMK CONFIG_CRYPTO_LZ4 CONFIG_PM_WAKELOCKS_GC CONFIG_IP_NF_TARGET_TTL; do
             grep -q "^${sym}=y" out/.config || { echo "ERROR: Opsi wajib ${sym}=y hilang setelah olddefconfig!"; exit 1; }
           done
@@ -369,7 +371,6 @@ jobs:
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
             KCFLAGS="-march=armv8-a+crc+crypto -mtune=cortex-a53" \
-            LOCALVERSION="-madaraKernel-RikudouEOL" \
             CC="ccache clang" \
             LD=ld.lld \
             CLANG_TRIPLE=aarch64-linux-gnu- \
@@ -412,13 +413,21 @@ jobs:
 
           cd anykernel
 
+          mkdir -p ramdisk/overlay.d
+          cat << 'RCEOF' > ramdisk/overlay.d/init.madara.rc
+          on property:sys.boot_completed=1
+              write /proc/sys/vm/page-cluster 0
+          RCEOF
+          sed -i 's/^[[:space:]]*//' ramdisk/overlay.d/init.madara.rc
+          chmod 0750 ramdisk/overlay.d/init.madara.rc
+
           cat << 'AKEOF' > anykernel.sh
           ### AnyKernel3 Ramdisk Mod Script
           ## osm0sis @ xda-developers
 
           ### AnyKernel setup
           properties() { '
-          kernel.string=madaraKernel-RikudouEOL 4.19.325 V2.0-EXP (${{ matrix.variant }}) by @zexxadev
+          kernel.string=madaraKernel-RikudouEOL 4.19.325 V2.0-EOL (${{ matrix.variant }}) by @zexxadev
           do.devicecheck=1
           do.modules=0
           do.systemless=1
@@ -443,31 +452,32 @@ jobs:
           . tools/ak3-core.sh;
 
           dump_boot;
+          patch_cmdline "page_owner=on" "";
           write_boot;
           ## end install
           AKEOF
           sed -i 's/^[[:space:]]*//' anykernel.sh
 
           rm -rf .git README.md
-          ZIP_NAME="madaraKernel-RikudouEOL-blossom-V2exp-${{ matrix.variant }}-${KERNEL_SHA}-$(date +%Y%m%d).zip"
+          ZIP_NAME="madaraKernel-RikudouEOL-blossom-V2.0-EOL-${{ matrix.variant }}-${KERNEL_SHA}-$(date +%Y%m%d).zip"
           zip -r9 "$GITHUB_WORKSPACE/$ZIP_NAME" .
           echo "ZIP_NAME=$ZIP_NAME" >> $GITHUB_ENV
 
           unzip -l "$GITHUB_WORKSPACE/$ZIP_NAME" | grep -q "META-INF/com/google/android/update-binary" || exit 1
           echo "OK: $ZIP_NAME valid dan siap flash."
 
-      - name: Publish to niigo_kernel_xiaomi_blossom
+      - name: Publish to madara_r_kernel_xiaomi_blossom
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          repository: zexxadev/niigo_kernel_xiaomi_blossom
+          repository: zexxadev/madara_r_kernel_xiaomi_blossom
           token: ${{ secrets.RELEASE_TOKEN }}
-          tag_name: exp-madaraKernel-RikudouEOL-b${{ github.run_number }}-${{ matrix.variant }}
-          name: "madaraKernel-RikudouEOL Blossom V2.0-EXP (${{ matrix.variant }} #${{ github.run_number }})"
+          tag_name: madaraKernel-RikudouEOL-b${{ github.run_number }}-${{ matrix.variant }}
+          name: "madaraKernel-RikudouEOL Blossom V2.0-EOL (${{ matrix.variant }} #${{ github.run_number }})"
           body: |
             ### Changelogs
             ${{ env.CHANGELOG }}
           files: ${{ env.ZIP_NAME }}
-          prerelease: true
+          prerelease: false
           make_latest: false
 
       - name: Send Flashable ZIP & MD5 to Telegram
