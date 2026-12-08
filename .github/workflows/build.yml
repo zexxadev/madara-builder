@@ -319,7 +319,6 @@ jobs:
             -e IKCONFIG \
             -e IKCONFIG_PROC \
             -e CPU_IDLE \
-            -e PM_WAKELOCKS_GC \
             -e JUMP_LABEL \
             -e UCLAMP_TASK \
             -e UCLAMP_TASK_GROUP \
@@ -343,7 +342,7 @@ jobs:
 
           make -j$(nproc --all) O=out ARCH=arm64 olddefconfig
           grep -q "^CONFIG_LOG_BUF_SHIFT=18" out/.config || { echo "ERROR: CONFIG_LOG_BUF_SHIFT bukan 18!"; exit 1; }
-          for sym in CONFIG_TCP_CONG_BBR CONFIG_DEFAULT_BBR CONFIG_NET_SCH_FQ CONFIG_DEFAULT_FQ CONFIG_IKCONFIG CONFIG_IKCONFIG_PROC CONFIG_ANDROID_SIMPLE_LMK CONFIG_CRYPTO_LZ4 CONFIG_PM_WAKELOCKS_GC CONFIG_IP_NF_TARGET_TTL; do
+          for sym in CONFIG_TCP_CONG_BBR CONFIG_DEFAULT_BBR CONFIG_NET_SCH_FQ CONFIG_DEFAULT_FQ CONFIG_IKCONFIG CONFIG_IKCONFIG_PROC CONFIG_ANDROID_SIMPLE_LMK CONFIG_CRYPTO_LZ4 CONFIG_IP_NF_TARGET_TTL; do
             grep -q "^${sym}=y" out/.config || { echo "ERROR: Opsi wajib ${sym}=y hilang setelah olddefconfig!"; exit 1; }
           done
           {
@@ -413,14 +412,6 @@ jobs:
           cp kernel/out/arch/arm64/boot/Image.gz-dtb anykernel/
 
           cd anykernel
-
-          mkdir -p ramdisk/overlay.d
-          cat << 'RCEOF' > ramdisk/overlay.d/init.madara.rc
-          on property:sys.boot_completed=1
-              write /proc/sys/vm/page-cluster 0
-          RCEOF
-          sed -i 's/^[[:space:]]*//' ramdisk/overlay.d/init.madara.rc
-          chmod 0750 ramdisk/overlay.d/init.madara.rc
 
           cat << 'AKEOF' > anykernel.sh
           ### AnyKernel3 Ramdisk Mod Script
